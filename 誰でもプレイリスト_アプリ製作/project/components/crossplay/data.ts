@@ -1,0 +1,107 @@
+export type ServiceId = 'spotify' | 'apple' | 'youtube'
+
+export type Service = {
+  id: ServiceId
+  name: string
+  color: string
+}
+
+export const SERVICES: Service[] = [
+  { id: 'spotify', name: 'Spotify', color: '#1DB954' },
+  { id: 'apple', name: 'Apple Music', color: '#FA2D48' },
+  { id: 'youtube', name: 'YouTube Music', color: '#FF0000' },
+]
+
+export function getService(id: ServiceId) {
+  return SERVICES.find((s) => s.id === id)!
+}
+
+export type Art = { from: string; to: string; emoji: string }
+
+export type Song = {
+  id: string
+  title: string
+  artist: string
+  addedBy: string
+  art: Art
+}
+
+export type Playlist = {
+  id: string
+  title: string
+  creator: string
+  cover: Art
+  songs: Song[]
+}
+
+export const SAMPLE_PLAYLISTS: Playlist[] = [
+  {
+    id: 'p1',
+    title: 'かぞくの ドライブ きょく',
+    creator: 'はるくん',
+    cover: { from: '#2563EB', to: '#BAE6FD', emoji: '🚗' },
+    songs: [
+      { id: 's1', title: 'マリーゴールド', artist: 'あいみょん', addedBy: 'ママ', art: { from: '#BAE6FD', to: '#1D9BF0', emoji: '🌼' } },
+      { id: 's2', title: 'パプリカ', artist: 'Foorin', addedBy: 'そうた', art: { from: '#2563EB', to: '#DBEAFE', emoji: '🫑' } },
+      { id: 's3', title: 'アイドル', artist: 'YOASOBI', addedBy: 'パパ', art: { from: '#3B82F6', to: '#06B6D4', emoji: '⭐' } },
+      { id: 's4', title: 'さんぽ', artist: '井上あずみ', addedBy: 'はるくん', art: { from: '#06B6D4', to: '#CFFAFE', emoji: '🚶' } },
+      { id: 's5', title: 'ミックスナッツ', artist: 'Official髭男dism', addedBy: 'おねえちゃん', art: { from: '#1E293B', to: '#1E40AF', emoji: '🥜' } },
+    ],
+  },
+  {
+    id: 'p2',
+    title: '1ねん2くみ うんどうかい',
+    creator: 'せんせい',
+    cover: { from: '#06B6D4', to: '#BAE6FD', emoji: '🏃' },
+    songs: [
+      { id: 's6', title: 'ジェンカ', artist: 'みんなのうた', addedBy: 'せんせい', art: { from: '#BAE6FD', to: '#06B6D4', emoji: '💃' } },
+      { id: 's7', title: '勇気100%', artist: '光GENJI', addedBy: 'ゆいちゃん', art: { from: '#1E40AF', to: '#06B6D4', emoji: '💪' } },
+      { id: 's8', title: 'ドラえもん', artist: '星野源', addedBy: 'りく', art: { from: '#3FA9F5', to: '#B8E3FF', emoji: '🔔' } },
+      { id: 's9', title: 'からだ☆ダンダン', artist: 'NHK', addedBy: 'あおい', art: { from: '#2563EB', to: '#BAE6FD', emoji: '🕺' } },
+    ],
+  },
+  {
+    id: 'p3',
+    title: 'おやすみ まえの きょく',
+    creator: 'ママ',
+    cover: { from: '#1E293B', to: '#3B82F6', emoji: '🌙' },
+    songs: [
+      { id: 's10', title: 'きらきらぼし', artist: 'どうよう', addedBy: 'ママ', art: { from: '#1E293B', to: '#BAE6FD', emoji: '✨' } },
+      { id: 's11', title: 'ゆりかごのうた', artist: 'どうよう', addedBy: 'おばあちゃん', art: { from: '#B8E3FF', to: '#3B82F6', emoji: '🧸' } },
+      { id: 's12', title: 'さよならぼくたちのほいくえん', artist: 'みんなのうた', addedBy: 'はるくん', art: { from: '#DBEAFE', to: '#BAE6FD', emoji: '🌸' } },
+    ],
+  },
+  {
+    id: 'p4',
+    title: 'なつやすみ キャンプ',
+    creator: 'パパ',
+    cover: { from: '#06B6D4', to: '#3FA9F5', emoji: '⛺' },
+    songs: [
+      { id: 's13', title: 'にじ', artist: '新沢としひこ', addedBy: 'パパ', art: { from: '#2563EB', to: '#BAE6FD', emoji: '🌈' } },
+      { id: 's14', title: 'となりのトトロ', artist: '井上あずみ', addedBy: 'そうた', art: { from: '#06B6D4', to: '#0EA5E9', emoji: '🌳' } },
+      { id: 's15', title: 'ハナミズキ', artist: '一青窈', addedBy: 'ママ', art: { from: '#DBEAFE', to: '#2563EB', emoji: '🌺' } },
+      { id: 's16', title: 'Bling-Bang-Bang-Born', artist: 'Creepy Nuts', addedBy: 'おにいちゃん', art: { from: '#1E293B', to: '#2563EB', emoji: '🔥' } },
+    ],
+  },
+]
+
+export const COVER_PALETTE: Art[] = [
+  { from: '#2563EB', to: '#BAE6FD', emoji: '🎶' },
+  { from: '#06B6D4', to: '#BAE6FD', emoji: '🎸' },
+  { from: '#3B82F6', to: '#2563EB', emoji: '🎤' },
+  { from: '#1E293B', to: '#06B6D4', emoji: '🎹' },
+  { from: '#BAE6FD', to: '#06B6D4', emoji: '🥁' },
+]
+
+export const SAMPLE_SONGS: Omit<Song, 'id' | 'addedBy'>[] = [
+  { title: 'ドラえもんのうた', artist: '大杉久美子', art: { from: '#3FA9F5', to: '#B8E3FF', emoji: '🔔' } },
+  { title: 'にじ', artist: '新沢としひこ', art: { from: '#2563EB', to: '#BAE6FD', emoji: '🌈' } },
+  { title: '勇気100%', artist: '光GENJI', art: { from: '#1E40AF', to: '#06B6D4', emoji: '💪' } },
+  { title: 'ハッピーバースデー', artist: 'みんなのうた', art: { from: '#BAE6FD', to: '#2563EB', emoji: '🎂' } },
+]
+
+export const SAMPLE_URLS = [
+  'https://open.spotify.com/track/3n3Ppam7vgaVa1iaRUc9Lp',
+  'https://music.apple.com/jp/album/1234567890?i=987654',
+  'https://music.youtube.com/watch?v=dQw4w9WgXcQ',
+]
