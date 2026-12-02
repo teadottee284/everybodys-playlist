@@ -20,7 +20,7 @@ export function CrossPlayApp() {
 
   useEffect(() => {
     if (!toast) return
-    const t = setTimeout(() => setToast(null), 2600)
+    const t = setTimeout(() => setToast(null), 2800)
     return () => clearTimeout(t)
   }, [toast])
 
@@ -42,37 +42,73 @@ export function CrossPlayApp() {
     setPlaylists((prev) => [playlist, ...prev])
     setSync({
       id: Date.now(),
-      title: `「${title}」が できたよ！`,
-      detail: '誰でもプレイリスト と、3つの アプリの こうかい プレイリストを つくったよ',
+      title: `「${title}」が できました`,
+      detail: '3つの こうかい プレイリストも じゅんび できました',
     })
     openPlaylist(playlist.id)
   }
 
+  const deletePlaylist = (playlistId: string, deleteExternalServices: boolean) => {
+    const target = playlists.find((p) => p.id === playlistId)
+    if (!target) return
+
+    setPlaylists((prev) => prev.filter((p) => p.id !== playlistId))
+    if (selectedId === playlistId) {
+      setSelectedId(null)
+      window.scrollTo({ top: 0 })
+    }
+
+    showToast(
+      deleteExternalServices
+        ? `「${target.title}」と 3つの アプリの プレイリストを けしました`
+        : `「${target.title}」を いちらんから けしました`,
+    )
+  }
+
+  const updateThumbnail = (playlistId: string, customThumbnail: string | undefined) => {
+    setPlaylists((prev) => prev.map((p) => (p.id === playlistId ? { ...p, customThumbnail } : p)))
+    showToast(customThumbnail ? 'サムネイルの しゃしんを かえました' : '1きょくめの アートワークに もどしました')
+  }
+
   const addSong = (playlistId: string, song: Song) => {
-    setPlaylists((prev) => prev.map((p) => (p.id === playlistId ? { ...p, songs: [song, ...p.songs] } : p)))
+    const normalizedSong: Song = {
+      ...song,
+      addedBy: song.addedBy.trim() || 'ななしさん',
+    }
+    setPlaylists((prev) =>
+      prev.map((p) => (p.id === playlistId ? { ...p, songs: [normalizedSong, ...p.songs] } : p)),
+    )
     setSync({
       id: Date.now(),
-      title: `「${song.title}」を ついかしたよ！`,
-      detail: 'Spotify・Apple Music・YouTube Music の プレイリストにも はいったよ',
+      title: `「${normalizedSong.title}」を ついかしました`,
+      detail: 'Spotify・Apple Music・YouTube Music にも 反映されます',
     })
   }
 
   const importSongs = (playlistId: string, songs: Song[], sourceTitle: string) => {
-    setPlaylists((prev) => prev.map((p) => (p.id === playlistId ? { ...p, songs: [...songs, ...p.songs] } : p)))
+    const normalizedSongs: Song[] = songs.map((s) => ({
+      ...s,
+      addedBy: s.addedBy.trim() || 'ななしさん',
+    }))
+    setPlaylists((prev) =>
+      prev.map((p) => (p.id === playlistId ? { ...p, songs: [...normalizedSongs, ...p.songs] } : p)),
+    )
     setSync({
       id: Date.now(),
-      title: `「${sourceTitle}」の ${songs.length}きょくを ついかしたよ！`,
-      detail: 'Spotify・Apple Music・YouTube Music の プレイリストにも まとめて はいったよ',
+      title: `「${sourceTitle}」の ${normalizedSongs.length}きょくを ついかしました`,
+      detail: '3つの アプリの プレイリストにも まとめて はいります',
     })
   }
 
   return (
-    <div className="bg-dots min-h-dvh bg-cream text-ink">
+    <div className="bg-dots min-h-dvh overflow-x-clip bg-cream text-ink">
       {selected ? (
         <PlaylistView
           playlist={selected}
           onAddSong={(song) => addSong(selected.id, song)}
           onImportSongs={(songs, sourceTitle) => importSongs(selected.id, songs, sourceTitle)}
+          onDelete={(deleteExternal) => deletePlaylist(selected.id, deleteExternal)}
+          onUpdateThumbnail={(thumbnailUrl) => updateThumbnail(selected.id, thumbnailUrl)}
           onBack={() => {
             setSelectedId(null)
             window.scrollTo({ top: 0 })
@@ -89,7 +125,7 @@ export function CrossPlayApp() {
         {toast && (
           <div
             key={toast.id}
-            className="animate-pop rounded-full border-2 border-ink bg-sun px-6 py-4 text-center text-lg font-extrabold shadow-[0_4px_0_#1E293B]"
+            className="animate-pop rounded-full border-2 border-ink bg-sun px-6 py-4 text-center text-base font-extrabold shadow-[0_4px_0_#1E293B] md:text-lg"
           >
             {toast.text}
           </div>

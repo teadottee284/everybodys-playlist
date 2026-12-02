@@ -31,8 +31,27 @@ export type Playlist = {
   title: string
   creator: string
   cover: Art
+  customThumbnail?: string
   songs: Song[]
 }
+
+export const PRESET_THUMBNAILS: { id: string; label: string; url: string }[] = [
+  {
+    id: 'preset-blue-wave',
+    label: 'あおの なみ',
+    url: 'data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="240" height="240" viewBox="0 0 240 240"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0%25" stop-color="%232563EB"/><stop offset="100%25" stop-color="%2306B6D4"/></linearGradient></defs><rect width="240" height="240" rx="120" fill="url(%23g)"/><path d="M20 145 Q70 110 120 145 T220 145 L220 240 L20 240 Z" fill="%23EFF6FF" fill-opacity="0.35"/><circle cx="120" cy="120" r="14" fill="%23FFFFFF"/></svg>',
+  },
+  {
+    id: 'preset-sky-ring',
+    label: 'そらの リング',
+    url: 'data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="240" height="240" viewBox="0 0 240 240"><rect width="240" height="240" rx="120" fill="%23EFF6FF"/><circle cx="120" cy="120" r="78" fill="none" stroke="%232563EB" stroke-width="18"/><circle cx="120" cy="120" r="42" fill="none" stroke="%2306B6D4" stroke-width="12"/><circle cx="120" cy="120" r="12" fill="%231E293B"/></svg>',
+  },
+  {
+    id: 'preset-night-cyan',
+    label: 'よるの シアン',
+    url: 'data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="240" height="240" viewBox="0 0 240 240"><rect width="240" height="240" rx="120" fill="%231E293B"/><circle cx="120" cy="120" r="70" fill="none" stroke="%2306B6D4" stroke-width="10" stroke-dasharray="18 12"/><circle cx="120" cy="120" r="22" fill="%232563EB"/><circle cx="120" cy="120" r="8" fill="%23FFFFFF"/></svg>',
+  },
+]
 
 export const SAMPLE_PLAYLISTS: Playlist[] = [
   {
