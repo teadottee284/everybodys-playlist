@@ -60,18 +60,42 @@ export function CreateView({ playlists, onCreate, onOpen }: Props) {
       : filteredPlaylists.slice(0, INITIAL_VISIBLE_COUNT)
 
   return (
-    <div className="mx-auto w-full max-w-2xl px-4 pb-28 pt-6 md:pt-10">
-      <header className="text-center">
-        <Sticker className="mb-3 text-xs md:text-sm">🎶 みんなで つくる プレイリスト</Sticker>
-        <h1 className="text-3xl font-extrabold tracking-tight text-balance md:text-4xl">
-          だれでも プレイリスト
+    <div className="mx-auto w-full max-w-2xl px-4 pb-28 pt-4 md:pt-7">
+      <header className="flex flex-col items-center text-center">
+        <div className="relative flex size-20 items-center justify-center md:size-24">
+          <div
+            aria-hidden="true"
+            className="flex size-16 items-center justify-center rounded-full border-2 border-ink bg-[#1E293B] shadow-[0_4px_0_#1E293B] md:size-20"
+          >
+            <div className="flex size-7 items-center justify-center rounded-full bg-[#2563EB] md:size-8">
+              <span className="size-2 rounded-full bg-white" />
+            </div>
+          </div>
+          <Sticker className="absolute -right-4 top-0 rotate-6 px-2 py-0.5 text-[10px] md:-right-6 md:text-xs">
+            🎵 みんなで！
+          </Sticker>
+        </div>
+
+        <h1 className="mt-2 flex items-baseline gap-1.5 text-2xl font-extrabold tracking-tight text-ink sm:text-3xl md:text-4xl">
+          <span className="relative inline-flex flex-col items-center">
+            <span aria-hidden="true" className="text-[10px] font-bold leading-none text-ink/80 md:text-xs">
+              だれ
+            </span>
+            <span>誰でも</span>
+          </span>
+          <span className="text-[#2563EB]">プレイリスト</span>
         </h1>
-        <p className="mt-2 text-sm font-bold text-ink/75 md:text-base">
-          つくった プレイリストは みんなで いつでも きけます
+
+        <span className="mt-1.5 inline-block rounded-full border-2 border-ink bg-white px-3.5 py-0.5 text-xs font-extrabold text-ink shadow-[0_2px_0_#1E293B] md:text-sm">
+          everybody&apos;s playlist
+        </span>
+
+        <p className="mt-2 text-xs font-bold leading-relaxed text-ink/75 md:text-sm">
+          ログインなしでつかえます。Spotify・Apple Music・YouTube Music に みんなの プレイリストを つくれます。
         </p>
       </header>
 
-      <section aria-labelledby="create-playlist" className="mt-7">
+      <section aria-labelledby="create-playlist" className="mt-6">
         <form
           onSubmit={handleSubmit}
           className="rounded-3xl border-2 border-ink bg-white p-5 shadow-[0_6px_0_#1E293B] md:p-6"
