@@ -85,7 +85,11 @@ export function CrossPlayApp() {
     })
   }
 
-  const removeSong = (playlistId: string, songId: string) => {
+  const removeSong = (
+    playlistId: string,
+    songId: string,
+    deleteExternalServices: boolean,
+  ) => {
     const targetPlaylist = playlists.find((p) => p.id === playlistId)
     const targetSong = targetPlaylist?.songs.find((s) => s.id === songId)
 
@@ -101,7 +105,11 @@ export function CrossPlayApp() {
     )
 
     if (targetSong) {
-      showToast(`「${targetSong.title}」を プレイリストから けしました`)
+      showToast(
+        deleteExternalServices
+          ? `「${targetSong.title}」を プレイリストと 3つの アプリから けしました`
+          : `「${targetSong.title}」を この プレイリストから けしました`,
+      )
     }
   }
 
@@ -126,7 +134,9 @@ export function CrossPlayApp() {
         <PlaylistView
           playlist={selected}
           onAddSong={(song) => addSong(selected.id, song)}
-          onRemoveSong={(songId) => removeSong(selected.id, songId)}
+          onRemoveSong={(songId, deleteExternal) =>
+            removeSong(selected.id, songId, deleteExternal)
+          }
           onImportSongs={(songs, sourceTitle) => importSongs(selected.id, songs, sourceTitle)}
           onDelete={(deleteExternal) => deletePlaylist(selected.id, deleteExternal)}
           onUpdateThumbnail={(thumbnailUrl) => updateThumbnail(selected.id, thumbnailUrl)}

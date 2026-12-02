@@ -14,7 +14,7 @@ import { ImportPlaylistModal } from './import-playlist-modal'
 type Props = {
   playlist: Playlist
   onAddSong: (song: Song) => void
-  onRemoveSong: (songId: string) => void
+  onRemoveSong: (songId: string, deleteExternalServices: boolean) => void
   onImportSongs: (songs: Song[], sourceTitle: string) => void
   onDelete: (deleteExternalServices: boolean) => void
   onUpdateThumbnail: (thumbnailUrl: string | undefined) => void
@@ -37,6 +37,8 @@ export function PlaylistView({
   const [importOpen, setImportOpen] = useState(false)
   const [deleteOpen, setDeleteOpen] = useState(false)
   const [deleteExternal, setDeleteExternal] = useState(true)
+  const [removingSong, setRemovingSong] = useState<Song | null>(null)
+  const [deleteSongExternal, setDeleteSongExternal] = useState(true)
   const [thumbOpen, setThumbOpen] = useState(false)
 
   const { title, creator, songs, cover, customThumbnail } = playlist
@@ -194,7 +196,10 @@ export function PlaylistView({
                   </div>
                   <button
                     type="button"
-                    onClick={() => onRemoveSong(song.id)}
+                    onClick={() => {
+                      setDeleteSongExternal(true)
+                      setRemovingSong(song)
+                    }}
                     aria-label={`${song.title} を プレイリストから けす`}
                     className={cn(
                       tactile,
@@ -312,6 +317,61 @@ export function PlaylistView({
                 onClick={() => {
                   setDeleteOpen(false)
                   onDelete(deleteExternal)
+                }}
+                className="rounded-full border-2 border-ink bg-[#DC2626] px-5 py-2.5 text-sm font-extrabold text-white hover:bg-[#B91C1C]"
+              >
+                けす
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {removingSong && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="きょくを けす かくにん"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-ink/50 p-4"
+        >
+          <div className="w-full max-w-md rounded-3xl border-2 border-ink bg-white p-6 shadow-[0_6px_0_#1E293B]">
+            <h2 className="text-xl font-extrabold text-[#991B1B]">
+              ⚠️ この きょくを けしますか？
+            </h2>
+            <p className="mt-2 text-sm font-bold leading-relaxed text-ink/80 md:text-base">
+              「{removingSong.title}」を プレイリストから けします。ほんとうに けしますか？
+            </p>
+
+            <label className="mt-4 flex cursor-pointer items-start gap-3 rounded-2xl border-2 border-ink bg-[#EFF6FF] p-3.5">
+              <input
+                type="checkbox"
+                checked={deleteSongExternal}
+                onChange={(e) => setDeleteSongExternal(e.target.checked)}
+                className="mt-1 size-4 shrink-0 accent-[#2563EB]"
+              />
+              <span className="text-xs font-extrabold leading-relaxed text-[#1E293B] md:text-sm">
+                Spotify・Apple Music・YouTube Music の こうかい プレイリストからも けす
+                <span className="mt-0.5 block font-bold text-ink/70">
+                  チェックを はずすと、この ページからのみ けします。
+                </span>
+              </span>
+            </label>
+
+            <div className="mt-6 flex items-center justify-end gap-3">
+              <button
+                type="button"
+                onClick={() => setRemovingSong(null)}
+                className="rounded-full border-2 border-ink bg-white px-5 py-2.5 text-sm font-extrabold text-ink hover:bg-[#F8FAFC]"
+              >
+                やめる
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const targetId = removingSong.id
+                  const shouldDeleteExternal = deleteSongExternal
+                  setRemovingSong(null)
+                  onRemoveSong(targetId, shouldDeleteExternal)
                 }}
                 className="rounded-full border-2 border-ink bg-[#DC2626] px-5 py-2.5 text-sm font-extrabold text-white hover:bg-[#B91C1C]"
               >
