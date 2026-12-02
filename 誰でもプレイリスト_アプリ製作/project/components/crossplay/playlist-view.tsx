@@ -1,7 +1,7 @@
 'use client'
 
 import { useState, type ChangeEvent } from 'react'
-import { ArrowLeft, ImagePlus, Trash2 } from 'lucide-react'
+import { ArrowDown, ArrowLeft, ArrowUp, ImagePlus, Trash2 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { PRESET_THUMBNAILS, SERVICES, type Playlist, type Song } from './data'
 import { AlbumArt, Sticker, TactileButton, tactile } from './primitives'
@@ -13,8 +13,12 @@ import { ImportPlaylistModal } from './import-playlist-modal'
 
 type Props = {
   playlist: Playlist
+  skipSongDeleteConfirm: boolean
+  defaultSongDeleteExternal: boolean
+  onChangeSkipSongDeleteConfirm: (skip: boolean) => void
   onAddSong: (song: Song) => void
   onRemoveSong: (songId: string, deleteExternalServices: boolean) => void
+  onMoveSong: (index: number, direction: 'up' | 'down') => void
   onImportSongs: (songs: Song[], sourceTitle: string) => void
   onDelete: (deleteExternalServices: boolean) => void
   onUpdateThumbnail: (thumbnailUrl: string | undefined) => void
@@ -24,8 +28,12 @@ type Props = {
 
 export function PlaylistView({
   playlist,
+  skipSongDeleteConfirm,
+  defaultSongDeleteExternal,
+  onChangeSkipSongDeleteConfirm,
   onAddSong,
   onRemoveSong,
+  onMoveSong,
   onImportSongs,
   onDelete,
   onUpdateThumbnail,
@@ -38,7 +46,8 @@ export function PlaylistView({
   const [deleteOpen, setDeleteOpen] = useState(false)
   const [deleteExternal, setDeleteExternal] = useState(true)
   const [removingSong, setRemovingSong] = useState<Song | null>(null)
-  const [deleteSongExternal, setDeleteSongExternal] = useState(true)
+  const [deleteSongExternal, setDeleteSongExternal] = useState(defaultSongDeleteExternal)
+  const [dontShowAgain, setDontShowAgain] = useState(false)
   const [thumbOpen, setThumbOpen] = useState(false)
 
   const { title, creator, songs, cover, customThumbnail } = playlist
@@ -55,6 +64,16 @@ export function PlaylistView({
       }
     }
     reader.readAsDataURL(file)
+  }
+
+  const handleClickRemoveSong = (song: Song) => {
+    if (skipSongDeleteConfirm) {
+      onRemoveSong(song.id, defaultSongDeleteExternal)
+      return
+    }
+    setDeleteSongExternal(defaultSongDeleteExternal)
+    setDontShowAgain(false)
+    setRemovingSong(song)
   }
 
   return (
@@ -170,11 +189,25 @@ export function PlaylistView({
         </section>
 
         <section aria-labelledby="song-list" className="mt-10">
-          <div className="flex items-end justify-between gap-3">
+          <div className="flex flex-wrap items-end justify-between gap-2">
             <h2 id="song-list" className="text-xl font-extrabold md:text-2xl">
               💿 はいっている きょく
             </h2>
-            <span className="text-base font-bold text-ink/70">{songs.length}きょく</span>
+            <div className="flex items-center gap-3">
+              {skipSongDeleteConfirm && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onChangeSkipSongDeleteConfirm(false)
+                    showToast('きょくを けす ときの かくにんを もどしました')
+                  }}
+                  className="text-xs font-extrabold text-[#2563EB] underline underline-offset-2 hover:text-[#1D4ED8]"
+                >
+                  さくじょ確認を もどす
+                </button>
+              )}
+              <span className="text-base font-bold text-ink/70">{songs.length}きょく</span>
+            </div>
           </div>
 
           {songs.length === 0 ? (
@@ -190,16 +223,41 @@ export function PlaylistView({
           ) : (
             <ol className="mt-4 flex flex-col gap-4">
               {songs.map((song, i) => (
-                <li key={song.id} className="flex items-center gap-2.5">
+                <li key={song.id} className="flex items-center gap-2">
+                  <div className="flex shrink-0 flex-col gap-1">
+                    <button
+                      type="button"
+                      disabled={i === 0}
+                      onClick={() => onMoveSong(i, 'up')}
+                      aria-label={`${song.title} を うえに いどう`}
+                      className={cn(
+                        tactile,
+                        'inline-flex size-8 items-center justify-center rounded-xl border-2 border-ink bg-white text-ink disabled:pointer-events-none disabled:opacity-35',
+                      )}
+                    >
+                      <ArrowUp className="size-4" strokeWidth={2.5} aria-hidden="true" />
+                    </button>
+                    <button
+                      type="button"
+                      disabled={i === songs.length - 1}
+                      onClick={() => onMoveSong(i, 'down')}
+                      aria-label={`${song.title} を したに いどう`}
+                      className={cn(
+                        tactile,
+                        'inline-flex size-8 items-center justify-center rounded-xl border-2 border-ink bg-white text-ink disabled:pointer-events-none disabled:opacity-35',
+                      )}
+                    >
+                      <ArrowDown className="size-4" strokeWidth={2.5} aria-hidden="true" />
+                    </button>
+                  </div>
+
                   <div className="min-w-0 flex-1">
                     <SongCard song={song} index={i} />
                   </div>
+
                   <button
                     type="button"
-                    onClick={() => {
-                      setDeleteSongExternal(true)
-                      setRemovingSong(song)
-                    }}
+                    onClick={() => handleClickRemoveSong(song)}
                     aria-label={`${song.title} を プレイリストから けす`}
                     className={cn(
                       tactile,
@@ -357,6 +415,18 @@ export function PlaylistView({
               </span>
             </label>
 
+            <label className="mt-3 flex cursor-pointer items-center gap-2.5 px-1">
+              <input
+                type="checkbox"
+                checked={dontShowAgain}
+                onChange={(e) => setDontShowAgain(e.target.checked)}
+                className="size-4 shrink-0 accent-[#2563EB]"
+              />
+              <span className="text-xs font-extrabold text-ink/80 md:text-sm">
+                今後はこのメッセージをひょうじしない
+              </span>
+            </label>
+
             <div className="mt-6 flex items-center justify-end gap-3">
               <button
                 type="button"
@@ -370,6 +440,9 @@ export function PlaylistView({
                 onClick={() => {
                   const targetId = removingSong.id
                   const shouldDeleteExternal = deleteSongExternal
+                  if (dontShowAgain) {
+                    onChangeSkipSongDeleteConfirm(true)
+                  }
                   setRemovingSong(null)
                   onRemoveSong(targetId, shouldDeleteExternal)
                 }}

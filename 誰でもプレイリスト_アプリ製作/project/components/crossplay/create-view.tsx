@@ -1,10 +1,10 @@
 'use client'
 
-import { useState } from 'react'
+import { useMemo, useState, type FormEvent } from 'react'
+import { ChevronDown, ChevronUp, Plus, Search, X } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import type { Playlist } from './data'
-import { AlbumArt, Sticker, TactileButton, Vinyl, tactile } from './primitives'
-import { SyncBadges } from './service-logo'
+import { AlbumArt, Sticker, TactileButton, tactile } from './primitives'
 
 type Props = {
   playlists: Playlist[]
@@ -12,196 +12,257 @@ type Props = {
   onOpen: (id: string) => void
 }
 
-const inputClass =
-  'h-14 w-full min-w-0 rounded-2xl border-2 border-ink bg-white px-4 text-base font-bold text-ink placeholder:text-ink/40 shadow-[inset_0_-3px_0_#1E293B12] focus:outline-none focus:ring-4 focus:ring-turq/50 md:h-16 md:px-5 md:text-xl'
-
-const tilt = ['-rotate-[0.6deg]', 'rotate-[0.5deg]', 'rotate-[0.3deg]', '-rotate-[0.5deg]']
-
-export function PlaylistThumbnail({ playlist }: { playlist: Playlist }) {
-  if (playlist.customThumbnail) {
-    return (
-      <img
-        src={playlist.customThumbnail}
-        alt={`${playlist.title} の サムネイル`}
-        className="size-20 shrink-0 rounded-full border-2 border-ink object-cover"
-      />
-    )
-  }
-
-  const firstSongArt = playlist.songs[0]?.art
-  const activeArt = firstSongArt ?? playlist.cover
-
-  return (
-    <div className="relative shrink-0">
-      <AlbumArt {...activeArt} className="size-20 rounded-full text-2xl" />
-      <span
-        aria-hidden="true"
-        className="absolute left-1/2 top-1/2 size-3 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-ink bg-cream"
-      />
-    </div>
-  )
-}
+const INITIAL_VISIBLE_COUNT = 6
 
 export function CreateView({ playlists, onCreate, onOpen }: Props) {
   const [title, setTitle] = useState('')
   const [creator, setCreator] = useState('')
-  const [errorMessage, setErrorMessage] = useState<string | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [searchQuery, setSearchQuery] = useState('')
+  const [showAll, setShowAll] = useState(false)
+
+  const handleSubmit = (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault()
+    const trimmedTitle = title.trim()
+    const trimmedCreator = creator.trim()
+
+    if (!trimmedTitle) {
+      setError('プレイリストの なまえを いれてください')
+      return
+    }
+    if (!trimmedCreator) {
+      setError('つくったひとの なまえを いれてください')
+      return
+    }
+
+    setError(null)
+    onCreate(trimmedTitle, trimmedCreator)
+    setTitle('')
+    setCreator('')
+  }
+
+  const normalizedQuery = searchQuery.trim().toLowerCase()
+
+  const filteredPlaylists = useMemo(() => {
+    if (!normalizedQuery) return playlists
+    return playlists.filter((p) => {
+      const matchTitle = p.title.toLowerCase().includes(normalizedQuery)
+      const matchCreator = p.creator.toLowerCase().includes(normalizedQuery)
+      return matchTitle || matchCreator
+    })
+  }, [playlists, normalizedQuery])
+
+  const isSearching = normalizedQuery.length > 0
+  const hasMore = !isSearching && filteredPlaylists.length > INITIAL_VISIBLE_COUNT
+  const visiblePlaylists =
+    isSearching || showAll
+      ? filteredPlaylists
+      : filteredPlaylists.slice(0, INITIAL_VISIBLE_COUNT)
 
   return (
-    <main className="mx-auto w-full max-w-3xl px-4 pb-24 pt-10 sm:px-5 md:pt-14">
-      <header className="flex flex-col items-center text-center">
-        <div className="relative">
-          <Vinyl className="size-32 md:size-40" />
-          <Sticker className="absolute -right-8 top-1 rotate-12">🎵 みんなで！</Sticker>
-        </div>
-        <h1 className="mt-6 text-4xl font-extrabold tracking-tight md:text-6xl">
-          <ruby>
-            誰<rt className="text-sm font-bold">だれ</rt>
-          </ruby>
-          でも<span className="text-coral">プレイリスト</span>
+    <div className="mx-auto w-full max-w-2xl px-4 pb-28 pt-6 md:pt-10">
+      <header className="text-center">
+        <Sticker className="mb-3 text-xs md:text-sm">🎶 みんなで つくる プレイリスト</Sticker>
+        <h1 className="text-3xl font-extrabold tracking-tight text-balance md:text-4xl">
+          だれでも プレイリスト
         </h1>
-        <p className="mt-3 rounded-full border-2 border-ink bg-white px-5 py-1.5 font-mono text-base font-bold tracking-wide md:text-lg">
-          {"everybody's playlist"}
-        </p>
-        <p className="mt-4 max-w-md text-base font-bold text-ink/75 text-pretty">
-          ログインなしでつかえます。Spotify・Apple Music・YouTube Music に みんなの プレイリストを つくれます。
+        <p className="mt-2 text-sm font-bold text-ink/75 md:text-base">
+          つくった プレイリストは みんなで いつでも きけます
         </p>
       </header>
 
-      <form
-        noValidate
-        className="mx-auto mt-10 w-full max-w-xl overflow-x-clip rounded-3xl border-2 border-ink bg-white/95 p-5 shadow-[0_6px_0_#1E293B] sm:p-6 md:p-8"
-        onSubmit={(e) => {
-          e.preventDefault()
-          const trimmedTitle = title.trim()
-          const trimmedCreator = creator.trim()
-
-          if (!trimmedTitle && !trimmedCreator) {
-            setErrorMessage('「プレイリストの なまえ」と「つくる ひとの なまえ」を どちらも いれてください。')
-            return
-          }
-          if (!trimmedTitle) {
-            setErrorMessage('「プレイリストの なまえ」を いれてください。')
-            return
-          }
-          if (!trimmedCreator) {
-            setErrorMessage('「つくる ひとの なまえ」を いれてください。')
-            return
-          }
-
-          setErrorMessage(null)
-          onCreate(trimmedTitle, trimmedCreator)
-          setTitle('')
-          setCreator('')
-        }}
-      >
-        <div className="flex flex-col gap-5 md:gap-6">
-          <h2 className="flex items-center justify-center gap-2 text-center text-xl font-extrabold md:text-2xl">
-            <StepNum n={1} tone="bg-sun" />
-            <span>あたらしい プレイリストを つくる</span>
+      <section aria-labelledby="create-playlist" className="mt-7">
+        <form
+          onSubmit={handleSubmit}
+          className="rounded-3xl border-2 border-ink bg-white p-5 shadow-[0_6px_0_#1E293B] md:p-6"
+        >
+          <h2 id="create-playlist" className="text-xl font-extrabold md:text-2xl">
+            ✨ あたらしい プレイリストを つくる
           </h2>
 
-          <div className="flex min-w-0 flex-col gap-2">
-            <label htmlFor="pl-title" className="block w-full text-base font-extrabold md:text-lg">
-              📀 プレイリストの なまえ（ひっす）
-            </label>
-            <input
-              id="pl-title"
-              className={inputClass}
-              placeholder="れい：かぞくの ドライブ きょく"
-              value={title}
-              onChange={(e) => {
-                setTitle(e.target.value)
-                if (errorMessage) setErrorMessage(null)
-              }}
-              maxLength={30}
-              autoComplete="off"
-            />
+          <div className="mt-4 flex flex-col gap-4">
+            <div>
+              <label htmlFor="playlist-title" className="block text-sm font-extrabold md:text-base">
+                プレイリストの なまえ
+              </label>
+              <input
+                id="playlist-title"
+                type="text"
+                value={title}
+                onChange={(e) => {
+                  setTitle(e.target.value)
+                  if (error) setError(null)
+                }}
+                placeholder="れい：かぞくの ドライブ きょく"
+                className="mt-1.5 w-full rounded-2xl border-2 border-ink bg-[#F8FAFC] px-4 py-3 text-base font-bold text-ink placeholder:text-ink/40 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#2563EB]"
+              />
+            </div>
+
+            <div>
+              <label htmlFor="playlist-creator" className="block text-sm font-extrabold md:text-base">
+                つくったひと
+              </label>
+              <input
+                id="playlist-creator"
+                type="text"
+                value={creator}
+                onChange={(e) => {
+                  setCreator(e.target.value)
+                  if (error) setError(null)
+                }}
+                placeholder="れい：はるくん"
+                className="mt-1.5 w-full rounded-2xl border-2 border-ink bg-[#F8FAFC] px-4 py-3 text-base font-bold text-ink placeholder:text-ink/40 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#2563EB]"
+              />
+            </div>
           </div>
 
-          <div className="flex min-w-0 flex-col gap-2">
-            <label htmlFor="creator" className="block w-full text-base font-extrabold md:text-lg">
-              🙋 つくる ひとの なまえ（ひっす）
-            </label>
-            <input
-              id="creator"
-              className={inputClass}
-              placeholder="れい：はるくん / ママ"
-              value={creator}
-              onChange={(e) => {
-                setCreator(e.target.value)
-                if (errorMessage) setErrorMessage(null)
-              }}
-              maxLength={12}
-              autoComplete="nickname"
-            />
-          </div>
-
-          {errorMessage && (
-            <p
-              role="alert"
-              className="rounded-2xl border-2 border-ink bg-[#FEE2E2] px-4 py-3 text-sm font-extrabold text-[#991B1B] md:text-base"
-            >
-              {errorMessage}
+          {error && (
+            <p role="alert" className="mt-3 text-sm font-extrabold text-[#991B1B]">
+              ⚠️ {error}
             </p>
           )}
 
-          <TactileButton type="submit" size="lg" className="mt-1 w-full">
-            ✨ プレイリストを つくる
+          <TactileButton type="submit" size="lg" className="mt-5 w-full justify-center gap-2">
+            <Plus className="size-5" strokeWidth={3} aria-hidden="true" />
+            <span>プレイリストを つくる</span>
           </TactileButton>
-          <p className="-mt-2 text-center text-sm font-bold text-ink/65">
-            3つの アプリの こうかい プレイリストも じどうで できます。
-          </p>
-        </div>
-      </form>
+        </form>
+      </section>
 
-      <section aria-labelledby="pl-list" className="mt-14">
-        <div className="flex items-end justify-between gap-3">
-          <h2 id="pl-list" className="flex items-center gap-2 text-xl font-extrabold md:text-2xl">
-            <StepNum n={2} tone="bg-turq" />
-            <span>つくった プレイリスト いちらん</span>
+      <section aria-labelledby="playlist-list" className="mt-10">
+        <div className="flex flex-wrap items-end justify-between gap-2">
+          <h2 id="playlist-list" className="text-xl font-extrabold md:text-2xl">
+            📚 みんなが つくった プレイリスト
           </h2>
-          <span className="shrink-0 text-base font-bold text-ink/70">{playlists.length}こ</span>
+          <span className="text-sm font-bold text-ink/70 md:text-base">
+            {isSearching
+              ? `${filteredPlaylists.length}件 / 全${playlists.length}こ`
+              : `${playlists.length}こ`}
+          </span>
         </div>
 
-        <ul className="mt-5 grid gap-5 sm:grid-cols-2">
-          {playlists.map((p, i) => (
-            <li key={p.id} className="min-w-0">
+        {playlists.length > 0 && (
+          <div className="relative mt-3">
+            <Search
+              className="pointer-events-none absolute left-4 top-1/2 size-4 -translate-y-1/2 text-ink/50"
+              aria-hidden="true"
+            />
+            <input
+              type="search"
+              value={searchQuery}
+              onChange={(e) => {
+                setSearchQuery(e.target.value)
+                setShowAll(false)
+              }}
+              placeholder="なまえ や つくったひと で さがす"
+              aria-label="プレイリストを さがす"
+              className="w-full rounded-2xl border-2 border-ink bg-white py-2.5 pl-10 pr-10 text-sm font-bold text-ink placeholder:text-ink/45 focus:outline-none focus:ring-2 focus:ring-[#2563EB] md:text-base"
+            />
+            {searchQuery && (
               <button
                 type="button"
-                onClick={() => onOpen(p.id)}
-                aria-label={`${p.title} を ひらく`}
-                className={cn(
-                  tactile,
-                  'flex h-full w-full flex-col gap-3 rounded-3xl bg-white p-4 text-left',
-                  tilt[i % tilt.length],
-                )}
+                onClick={() => setSearchQuery('')}
+                aria-label="けんさくを クリア"
+                className="absolute right-2.5 top-1/2 inline-flex size-7 -translate-y-1/2 items-center justify-center rounded-full text-ink/60 hover:bg-[#F1F5F9] hover:text-ink"
               >
-                <div className="flex min-w-0 items-center gap-4">
-                  <PlaylistThumbnail playlist={p} />
-                  <div className="min-w-0 flex-1">
-                    <h3 className="line-clamp-2 text-xl font-extrabold leading-tight">{p.title}</h3>
-                    <p className="mt-1 truncate text-base font-bold text-ink/70">つくったひと：{p.creator}</p>
-                    <Sticker className="mt-2 text-xs">🎵 {p.songs.length}きょく</Sticker>
-                  </div>
-                </div>
-                <SyncBadges />
+                <X className="size-4" aria-hidden="true" />
               </button>
-            </li>
-          ))}
-        </ul>
-      </section>
-    </main>
-  )
-}
+            )}
+          </div>
+        )}
 
-function StepNum({ n, tone }: { n: number; tone: string }) {
-  return (
-    <span
-      aria-hidden="true"
-      className={cn('flex size-9 shrink-0 items-center justify-center rounded-full border-2 border-ink text-lg', tone)}
-    >
-      {n}
-    </span>
+        {filteredPlaylists.length === 0 ? (
+          <div className="mt-4 rounded-3xl border-2 border-dashed border-ink bg-white/75 p-8 text-center">
+            <p className="text-base font-extrabold md:text-lg">
+              {isSearching
+                ? `「${searchQuery}」に あう プレイリストが みつかりませんでした`
+                : 'まだ プレイリストが ありません'}
+            </p>
+            {isSearching && (
+              <button
+                type="button"
+                onClick={() => setSearchQuery('')}
+                className="mt-3 rounded-full border-2 border-ink bg-white px-4 py-2 text-xs font-extrabold text-ink hover:bg-[#F8FAFC] md:text-sm"
+              >
+                ぜんぶ ひょうじする
+              </button>
+            )}
+          </div>
+        ) : (
+          <>
+            <ul className="mt-4 flex flex-col gap-3.5">
+              {visiblePlaylists.map((playlist) => {
+                const activeArt = playlist.songs[0]?.art ?? playlist.cover
+                return (
+                  <li key={playlist.id}>
+                    <button
+                      type="button"
+                      onClick={() => onOpen(playlist.id)}
+                      className={cn(
+                        tactile,
+                        'flex w-full items-center gap-4 rounded-3xl border-2 border-ink bg-white p-4 text-left',
+                      )}
+                    >
+                      {playlist.customThumbnail ? (
+                        <img
+                          src={playlist.customThumbnail}
+                          alt={`${playlist.title} の サムネイル`}
+                          className="size-16 shrink-0 rounded-full border-2 border-ink object-cover"
+                        />
+                      ) : (
+                        <AlbumArt
+                          {...activeArt}
+                          className="size-16 shrink-0 rounded-full text-2xl"
+                        />
+                      )}
+
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-lg font-extrabold md:text-xl">
+                          {playlist.title}
+                        </p>
+                        <p className="mt-0.5 truncate text-xs font-bold text-ink/70 md:text-sm">
+                          つくったひと：{playlist.creator}
+                        </p>
+                      </div>
+
+                      <Sticker className="shrink-0 text-xs">
+                        🎵 {playlist.songs.length}きょく
+                      </Sticker>
+                    </button>
+                  </li>
+                )
+              })}
+            </ul>
+
+            {hasMore && (
+              <div className="mt-4 flex justify-center">
+                <button
+                  type="button"
+                  onClick={() => setShowAll((prev) => !prev)}
+                  className={cn(
+                    tactile,
+                    'inline-flex items-center gap-1.5 rounded-full border-2 border-ink bg-white px-5 py-2.5 text-sm font-extrabold text-ink hover:bg-[#F8FAFC]',
+                  )}
+                >
+                  {showAll ? (
+                    <>
+                      <ChevronUp className="size-4" aria-hidden="true" />
+                      <span>さいしょの {INITIAL_VISIBLE_COUNT}こ だけに する</span>
+                    </>
+                  ) : (
+                    <>
+                      <ChevronDown className="size-4" aria-hidden="true" />
+                      <span>
+                        もっと みる（あと {filteredPlaylists.length - INITIAL_VISIBLE_COUNT}こ）
+                      </span>
+                    </>
+                  )}
+                </button>
+              </div>
+            )}
+          </>
+        )}
+      </section>
+    </div>
   )
 }
