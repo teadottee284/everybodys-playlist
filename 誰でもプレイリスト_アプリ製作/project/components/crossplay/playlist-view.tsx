@@ -14,6 +14,7 @@ import { ImportPlaylistModal } from './import-playlist-modal'
 type Props = {
   playlist: Playlist
   onAddSong: (song: Song) => void
+  onRemoveSong: (songId: string) => void
   onImportSongs: (songs: Song[], sourceTitle: string) => void
   onDelete: (deleteExternalServices: boolean) => void
   onUpdateThumbnail: (thumbnailUrl: string | undefined) => void
@@ -24,6 +25,7 @@ type Props = {
 export function PlaylistView({
   playlist,
   onAddSong,
+  onRemoveSong,
   onImportSongs,
   onDelete,
   onUpdateThumbnail,
@@ -186,8 +188,22 @@ export function PlaylistView({
           ) : (
             <ol className="mt-4 flex flex-col gap-4">
               {songs.map((song, i) => (
-                <li key={song.id}>
-                  <SongCard song={song} index={i} />
+                <li key={song.id} className="flex items-center gap-2.5">
+                  <div className="min-w-0 flex-1">
+                    <SongCard song={song} index={i} />
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => onRemoveSong(song.id)}
+                    aria-label={`${song.title} を プレイリストから けす`}
+                    className={cn(
+                      tactile,
+                      'inline-flex h-12 shrink-0 items-center justify-center gap-1.5 rounded-2xl border-2 border-ink bg-white px-3 text-xs font-extrabold text-[#991B1B] hover:bg-[#FEF2F2] sm:px-3.5 sm:text-sm',
+                    )}
+                  >
+                    <Trash2 className="size-4 shrink-0" aria-hidden="true" />
+                    <span className="hidden sm:inline">けす</span>
+                  </button>
                 </li>
               ))}
             </ol>
