@@ -10,6 +10,7 @@ import { SongCard } from './song-card'
 import { ShareModal } from './share-modal'
 import { AddSongModal } from './add-song-modal'
 import { ImportPlaylistModal } from './import-playlist-modal'
+import { buildPlaylistLaunchUrl } from './external-music-links'
 
 type Props = {
   playlist: Playlist
@@ -74,6 +75,12 @@ export function PlaylistView({
     setDeleteSongExternal(defaultSongDeleteExternal)
     setDontShowAgain(false)
     setRemovingSong(song)
+  }
+
+  const handleOpenService = (serviceId: (typeof SERVICES)[number]['id'], serviceName: string) => {
+    const url = buildPlaylistLaunchUrl(serviceId, title, songs)
+    window.open(url, '_blank', 'noopener,noreferrer')
+    showToast(`🎧 ${serviceName} で「${title}」の けんさくを ひらきました`)
   }
 
   return (
@@ -150,7 +157,7 @@ export function PlaylistView({
               <button
                 key={s.id}
                 type="button"
-                onClick={() => showToast(`🎧 ${s.name} の「${title}」を ひらきます`)}
+                onClick={() => handleOpenService(s.id, s.name)}
                 className={cn(tactile, 'flex min-h-32 flex-col items-center justify-center gap-2 rounded-3xl p-3 text-center text-white')}
                 style={{ backgroundColor: s.color }}
               >
