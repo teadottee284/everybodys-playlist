@@ -1,7 +1,7 @@
 import type { ServiceId, Song } from './data'
 
 export function buildServiceSearchUrl(
-  serviceId: ServiceId,
+  serviceId: ServiceId | string,
   query: string,
 ): string {
   const encoded = encodeURIComponent(query.trim())
@@ -10,21 +10,30 @@ export function buildServiceSearchUrl(
     case 'spotify':
       return `https://open.spotify.com/search/${encoded}`
     case 'apple-music':
+    case 'apple':
       return `https://music.apple.com/search?term=${encoded}`
     case 'youtube-music':
+    case 'youtube':
       return `https://music.youtube.com/search?q=${encoded}`
+    default:
+      return `https://www.google.com/search?q=${encoded}`
   }
 }
 
 export function buildPlaylistLaunchUrl(
-  serviceId: ServiceId,
+  serviceId: ServiceId | string,
   playlistTitle: string,
   songs: Song[],
 ): string {
-  const leadSong = songs[0]
-  const query = leadSong
-    ? `${leadSong.title} ${leadSong.artist}`
-    : playlistTitle
+  const trimmedTitle = playlistTitle.trim()
+  if (trimmedTitle) {
+    return buildServiceSearchUrl(serviceId, trimmedTitle)
+  }
 
-  return buildServiceSearchUrl(serviceId, query)
+  const leadSong = songs[0]
+  const fallbackQuery = leadSong
+    ? `${leadSong.title} ${leadSong.artist}`
+    : ''
+
+  return buildServiceSearchUrl(serviceId, fallbackQuery)
 }
