@@ -10,7 +10,7 @@ export function buildServiceSearchUrl(
     case 'spotify':
       return `https://open.spotify.com/search/${encoded}`
     case 'apple-music':
-      return `https://music.apple.com/jp/search?term=${encoded}`
+      return `https://music.apple.com/search?term=${encoded}`
     case 'youtube-music':
       return `https://music.youtube.com/search?q=${encoded}`
   }
