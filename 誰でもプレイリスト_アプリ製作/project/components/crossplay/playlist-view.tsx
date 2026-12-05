@@ -77,12 +77,6 @@ export function PlaylistView({
     setRemovingSong(song)
   }
 
-  const handleOpenService = (serviceId: (typeof SERVICES)[number]['id'], serviceName: string) => {
-    const url = buildPlaylistLaunchUrl(serviceId, title, songs)
-    window.open(url, '_blank', 'noopener,noreferrer')
-    showToast(`🎧 ${serviceName} で「${title}」の けんさくを ひらきました`)
-  }
-
   return (
     <div className="mx-auto w-full max-w-2xl px-4 pb-28 pt-5 md:pt-8">
       <div className="flex items-center justify-between gap-3">
@@ -153,20 +147,28 @@ export function PlaylistView({
             ログインなしで きけます。つかいたい アプリを えらんでください。
           </p>
           <div className="mt-4 grid grid-cols-3 gap-3">
-            {SERVICES.map((s) => (
-              <button
-                key={s.id}
-                type="button"
-                onClick={() => handleOpenService(s.id, s.name)}
-                className={cn(tactile, 'flex min-h-32 flex-col items-center justify-center gap-2 rounded-3xl p-3 text-center text-white')}
-                style={{ backgroundColor: s.color }}
-              >
-                <ServiceLogo id={s.id} inverted />
-                <span className="text-xs font-extrabold leading-snug sm:text-sm md:text-base">
-                  {s.name} で ひらく
-                </span>
-              </button>
-            ))}
+            {SERVICES.map((s) => {
+              const href = buildPlaylistLaunchUrl(s.id, title, songs)
+              return (
+                <a
+                  key={s.id}
+                  href={href}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  onClick={() => showToast(`🎧 ${s.name} で「${title}」の けんさくを ひらきました`)}
+                  className={cn(
+                    tactile,
+                    'flex min-h-32 flex-col items-center justify-center gap-2 rounded-3xl p-3 text-center text-white',
+                  )}
+                  style={{ backgroundColor: s.color }}
+                >
+                  <ServiceLogo id={s.id} inverted />
+                  <span className="text-xs font-extrabold leading-snug sm:text-sm md:text-base">
+                    {s.name} で ひらく
+                  </span>
+                </a>
+              )
+            })}
           </div>
         </section>
 
