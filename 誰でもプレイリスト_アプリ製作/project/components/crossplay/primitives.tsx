@@ -121,7 +121,7 @@ export function Modal({ open, onClose, title, children, layer = 'base', footer }
     >
       <button
         type="button"
-        aria-label="とじる"
+        aria-label="閉じる"
         tabIndex={-1}
         onClick={onClose}
         className="absolute inset-0 bg-ink/50 backdrop-blur-[2px]"
@@ -140,7 +140,7 @@ export function Modal({ open, onClose, title, children, layer = 'base', footer }
           <button
             type="button"
             onClick={onClose}
-            aria-label="とじる"
+            aria-label="閉じる"
             className={cn(tactile, 'flex size-14 shrink-0 items-center justify-center rounded-full bg-white text-ink')}
           >
             <X className="size-7" strokeWidth={3} />

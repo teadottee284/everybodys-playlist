@@ -7,11 +7,11 @@
 @theme inline {
   --font-sans: var(--font-rounded), 'Hiragino Maru Gothic ProN', system-ui, sans-serif;
 
-  --color-cream: #EFF6FF;
-  --color-coral: #2563EB;
-  --color-sun: #BAE6FD;
-  --color-turq: #06B6D4;
-  --color-ink: #1E293B;
+  --color-cream: #FFF9EF;
+  --color-coral: #F45191;
+  --color-sun: #FFD95A;
+  --color-turq: #42C7E8;
+  --color-ink: #13204A;
 
   --color-ring: var(--ring);
   --color-input: var(--input);
@@ -56,24 +56,24 @@
 
 :root {
   color-scheme: light;
-  --background: #EFF6FF;
-  --foreground: #1E293B;
+  --background: #FFF9EF;
+  --foreground: #13204A;
   --card: #ffffff;
-  --card-foreground: #1E293B;
+  --card-foreground: #13204A;
   --popover: #ffffff;
-  --popover-foreground: #1E293B;
-  --primary: #2563EB;
+  --popover-foreground: #13204A;
+  --primary: #7354E8;
   --primary-foreground: #ffffff;
-  --secondary: #BAE6FD;
-  --secondary-foreground: #1E293B;
-  --muted: #DBEAFE;
-  --muted-foreground: #475569;
-  --accent: #06B6D4;
-  --accent-foreground: #1E293B;
+  --secondary: #FFE2EF;
+  --secondary-foreground: #13204A;
+  --muted: #FFF0C2;
+  --muted-foreground: #47536F;
+  --accent: #B8A7FF;
+  --accent-foreground: #13204A;
   --destructive: #DC2626;
-  --border: #1E293B;
-  --input: #1E293B;
-  --ring: #06B6D4;
+  --border: #13204A;
+  --input: #13204A;
+  --ring: #7354E8;
   --radius: 0.75rem;
 }
 
@@ -87,8 +87,13 @@
 }
 
 .bg-dots {
-  background-image: radial-gradient(#1E293B14 1.5px, transparent 1.5px);
-  background-size: 22px 22px;
+  background-image: radial-gradient(#7354E81A 1.5px, transparent 1.5px);
+  background-size: 20px 20px;
+}
+
+.hero-dots {
+  background-image: radial-gradient(#13204A18 1.2px, transparent 1.2px);
+  background-size: 18px 18px;
 }
 
 @media (prefers-reduced-motion: reduce) {

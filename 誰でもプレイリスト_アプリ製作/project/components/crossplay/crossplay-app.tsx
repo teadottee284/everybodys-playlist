@@ -1,14 +1,122 @@
 'use client'
 
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { CreateView } from './create-view'
 import { PlaylistView } from './playlist-view'
+import { requestPlaylistItemAction } from './playlist-api'
 import { SyncCelebration, type SyncMessage } from './sync-celebration'
-import { COVER_PALETTE, SAMPLE_PLAYLISTS, type Playlist, type Song } from './data'
+import {
+  SAMPLE_PLAYLISTS,
+  getSpotifyPlaylistId,
+  type PlaylistCreateInput,
+  type Playlist,
+  type ServiceUrls,
+  type Song,
+} from './data'
 
 const STORAGE_KEY_PLAYLISTS = 'crossplay_playlists_v1'
 const STORAGE_KEY_SKIP_SONG_CONFIRM = 'crossplay_skip_song_delete_confirm_v1'
 const STORAGE_KEY_DEFAULT_DELETE_EXTERNAL = 'crossplay_default_song_delete_external_v1'
+
+type SpotifyStatus = {
+  configured: boolean | null
+  connected: boolean
+  ownerConnected: boolean
+  loading: boolean
+  canonicalOrigin: string | null
+  missingEnvironmentVariables: string[]
+  error: string | null
+}
+
+const SPOTIFY_STATUS_TIMEOUT_MS = 8000
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null
+}
+
+function isArt(value: unknown) {
+  return (
+    isRecord(value) &&
+    typeof value.from === 'string' &&
+    typeof value.to === 'string' &&
+    typeof value.emoji === 'string'
+  )
+}
+
+function isPlaylist(value: unknown): value is Playlist {
+  return (
+    isRecord(value) &&
+    typeof value.id === 'string' &&
+    typeof value.title === 'string' &&
+    typeof value.creator === 'string' &&
+    isArt(value.cover) &&
+    Array.isArray(value.songs) &&
+    value.songs.every(
+      (song) =>
+        isRecord(song) &&
+        typeof song.id === 'string' &&
+        typeof song.title === 'string' &&
+        typeof song.artist === 'string' &&
+        typeof song.addedBy === 'string' &&
+        isArt(song.art),
+    )
+  )
+}
+
+function mergeStoredPlaylists(current: Playlist[], stored: Playlist[]) {
+  const currentById = new Map(current.map((playlist) => [playlist.id, playlist]))
+  const storedIds = new Set(stored.map((playlist) => playlist.id))
+  const mergedStored = stored.map((playlist) => {
+    const localPlaylist = currentById.get(playlist.id)
+    if (!localPlaylist) return playlist
+    const songKeys = new Set(localPlaylist.songs.map(normalizeSongKey))
+    const storedSongsByKey = new Map(
+      playlist.songs.map(
+        (song): [string, Song] => [normalizeSongKey(song), song],
+      ),
+    )
+    const serverOnlySongs = playlist.songs.filter((song) => {
+      const key = normalizeSongKey(song)
+      if (songKeys.has(key)) return false
+      songKeys.add(key)
+      return true
+    })
+    const mergedLocalSongs = localPlaylist.songs.map((song) => {
+      const storedSong = storedSongsByKey.get(normalizeSongKey(song))
+      if (!storedSong) return song
+      return {
+        ...storedSong,
+        ...song,
+        spotifyTrackId: song.spotifyTrackId ?? storedSong.spotifyTrackId,
+        spotifyTrackUri: song.spotifyTrackUri ?? storedSong.spotifyTrackUri,
+        spotifyAlbumImageUrl:
+          song.spotifyAlbumImageUrl ?? storedSong.spotifyAlbumImageUrl,
+      }
+    })
+
+    return {
+      ...playlist,
+      ...localPlaylist,
+      songs: [...serverOnlySongs, ...mergedLocalSongs],
+      description: playlist.description ?? localPlaylist.description,
+      isPublic: playlist.isPublic ?? localPlaylist.isPublic,
+      createdAt: playlist.createdAt ?? localPlaylist.createdAt,
+      spotifyThumbnailUrl:
+        playlist.spotifyThumbnailUrl ?? localPlaylist.spotifyThumbnailUrl,
+    }
+  })
+
+  return [
+    ...mergedStored,
+    ...current.filter((playlist) => !storedIds.has(playlist.id)),
+  ]
+}
+
+function getApiErrorMessage(payload: unknown, fallback: string) {
+  return isRecord(payload) && typeof payload.error === 'string'
+    ? payload.error
+    : fallback
+}
 
 function normalizeSongKey(song: Pick<Song, 'title' | 'artist'>) {
   return `${song.title.trim().toLowerCase()}::${song.artist.trim().toLowerCase()}`
@@ -22,6 +130,17 @@ export function CrossPlayApp() {
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [toast, setToast] = useState<{ id: number; text: string } | null>(null)
   const [sync, setSync] = useState<SyncMessage | null>(null)
+  const [spotifyStatus, setSpotifyStatus] = useState<SpotifyStatus>({
+    configured: null,
+    connected: false,
+    ownerConnected: false,
+    loading: true,
+    canonicalOrigin: null,
+    missingEnvironmentVariables: [],
+    error: null,
+  })
+  const [spotifyStatusRetry, setSpotifyStatusRetry] = useState(0)
+  const requestedPlaylistImages = useRef<Set<string>>(new Set())
 
   const showToast = useCallback((text: string) => {
     setToast({ id: Date.now(), text })
@@ -29,14 +148,131 @@ export function CrossPlayApp() {
 
   const closeSync = useCallback(() => setSync(null), [])
 
-  // 初回マウント時に localStorage から復元
+  const retrySpotifyStatus = useCallback(() => {
+    setSpotifyStatus((previous) => ({
+      ...previous,
+      loading: true,
+      error: null,
+    }))
+    setSpotifyStatusRetry((previous) => previous + 1)
+  }, [])
+
   useEffect(() => {
+    let active = true
+    const controller = new AbortController()
+    const timeout = window.setTimeout(
+      () => controller.abort(),
+      SPOTIFY_STATUS_TIMEOUT_MS,
+    )
+
+    const loadSpotifyStatus = async () => {
+      try {
+        const response = await fetch('/api/spotify/status', {
+          cache: 'no-store',
+          signal: controller.signal,
+        })
+        const payload: unknown = await response.json()
+        if (!response.ok) {
+          throw new Error(getApiErrorMessage(payload, 'Spotify接続状態を確認できませんでした'))
+        }
+        if (
+          !isRecord(payload) ||
+          typeof payload.configured !== 'boolean' ||
+          typeof payload.connected !== 'boolean' ||
+          typeof payload.ownerConnected !== 'boolean' ||
+          (payload.canonicalOrigin !== null &&
+            typeof payload.canonicalOrigin !== 'string') ||
+          !Array.isArray(payload.missingEnvironmentVariables) ||
+          !payload.missingEnvironmentVariables.every((name) => typeof name === 'string')
+        ) {
+          throw new Error('Spotify接続状態のレスポンスが正しくありません')
+        }
+        if (
+          payload.canonicalOrigin &&
+          payload.canonicalOrigin !== window.location.origin
+        ) {
+          const currentPath = `${window.location.pathname}${window.location.search}${window.location.hash}`
+          window.location.replace(
+            new URL(currentPath, payload.canonicalOrigin).toString(),
+          )
+          return
+        }
+        if (active) {
+          setSpotifyStatus({
+            configured: payload.configured,
+            connected: payload.connected,
+            ownerConnected: payload.ownerConnected,
+            loading: false,
+            canonicalOrigin: payload.canonicalOrigin,
+            missingEnvironmentVariables: payload.missingEnvironmentVariables,
+            error: typeof payload.error === 'string' ? payload.error : null,
+          })
+        }
+      } catch (error) {
+        if (!active) return
+        const message = controller.signal.aborted
+          ? 'Spotify接続状態の取得がタイムアウトしました'
+          : error instanceof Error
+            ? error.message
+            : 'Spotify接続状態を確認できませんでした'
+        setSpotifyStatus({
+          configured: null,
+          connected: false,
+          ownerConnected: false,
+          loading: false,
+          canonicalOrigin: null,
+          missingEnvironmentVariables: [],
+          error: message,
+        })
+        showToast(`Spotify: ${message}`)
+      } finally {
+        window.clearTimeout(timeout)
+      }
+    }
+
+    void loadSpotifyStatus()
+
+    return () => {
+      active = false
+      controller.abort()
+      window.clearTimeout(timeout)
+    }
+  }, [showToast, spotifyStatusRetry])
+
+  useEffect(() => {
+    const url = new URL(window.location.href)
+    const result = url.searchParams.get('spotify')
+    if (!result) return
+
+    if (result === 'connected') {
+      showToast('Spotifyサーバー連携が完了しました')
+    } else {
+      const reason = url.searchParams.get('reason')
+      const message =
+        reason === 'authorization_denied'
+          ? 'Spotify認証がキャンセルされました'
+          : reason === 'invalid_state'
+            ? 'Spotify認証を確認できませんでした。もう一度接続してください'
+            : reason === 'configuration'
+              ? 'Spotify環境変数を確認してください'
+              : 'Spotify認証に失敗しました。設定とサーバーログを確認してください'
+      showToast(message)
+    }
+
+    url.searchParams.delete('spotify')
+    url.searchParams.delete('reason')
+    window.history.replaceState(null, '', `${url.pathname}${url.search}${url.hash}`)
+  }, [showToast])
+
+  // 初回マウント時に localStorage とサーバー保存データから復元
+  useEffect(() => {
+    let active = true
     try {
       const savedPlaylists = window.localStorage.getItem(STORAGE_KEY_PLAYLISTS)
       if (savedPlaylists) {
-        const parsed = JSON.parse(savedPlaylists)
+        const parsed: unknown = JSON.parse(savedPlaylists)
         if (Array.isArray(parsed)) {
-          setPlaylists(parsed)
+          setPlaylists(parsed.filter(isPlaylist))
         }
       }
       const savedSkip = window.localStorage.getItem(STORAGE_KEY_SKIP_SONG_CONFIRM)
@@ -52,7 +288,115 @@ export function CrossPlayApp() {
     } finally {
       setIsHydrated(true)
     }
-  }, [])
+
+    const restoreServerPlaylists = async () => {
+      try {
+        const response = await fetch('/api/playlists', { cache: 'no-store' })
+        const payload: unknown = await response.json()
+        if (!response.ok) {
+          throw new Error(
+            getApiErrorMessage(payload, '保存済みプレイリストを読み込めませんでした'),
+          )
+        }
+        if (
+          !isRecord(payload) ||
+          !Array.isArray(payload.playlists) ||
+          !payload.playlists.every(isPlaylist)
+        ) {
+          throw new Error('保存済みプレイリストのレスポンス形式が正しくありません')
+        }
+        const storedPlaylists = payload.playlists.filter(isPlaylist)
+        if (active && storedPlaylists.length > 0) {
+          setPlaylists((current) =>
+            mergeStoredPlaylists(current, storedPlaylists),
+          )
+        }
+      } catch (error) {
+        if (!active) return
+        const message =
+          error instanceof Error ? error.message : '保存済みプレイリストを読み込めませんでした'
+        showToast(`保存データ: ${message}`)
+      }
+    }
+
+    void restoreServerPlaylists()
+    return () => {
+      active = false
+    }
+  }, [showToast])
+
+  useEffect(() => {
+    if (!spotifyStatus.connected) return
+
+    const pending = playlists.flatMap((playlist) => {
+      const playlistId = getSpotifyPlaylistId(playlist)
+      const attemptKey = playlistId
+        ? `${playlistId}:${playlist.songs.length}`
+        : null
+      if (
+        !playlistId ||
+        playlist.spotifyThumbnailUrl ||
+        !attemptKey ||
+        requestedPlaylistImages.current.has(attemptKey)
+      ) {
+        return []
+      }
+      requestedPlaylistImages.current.add(attemptKey)
+      return [{ playlistId, attemptKey }]
+    })
+    if (pending.length === 0) return
+
+    const loadMissingImages = async () => {
+      let failedRequests = 0
+      let lastError = ''
+      await Promise.all(
+        pending.map(async ({ playlistId }) => {
+          try {
+            const response = await fetch(
+              `/api/spotify/playlist-image?playlistId=${encodeURIComponent(playlistId)}`,
+              { cache: 'no-store' },
+            )
+            const payload: unknown = await response.json()
+            if (
+              !response.ok ||
+              !isRecord(payload) ||
+              payload.playlistId !== playlistId ||
+              (payload.imageUrl !== null && typeof payload.imageUrl !== 'string')
+            ) {
+              throw new Error(
+                getApiErrorMessage(payload, 'Spotifyプレイリストの画像を取得できませんでした'),
+              )
+            }
+            const imageUrl = payload.imageUrl
+            if (typeof imageUrl === 'string') {
+              setPlaylists((current) =>
+                current.map((playlist) =>
+                  getSpotifyPlaylistId(playlist) === playlistId
+                    ? {
+                        ...playlist,
+                        spotifyPlaylistId: playlistId,
+                        spotifyThumbnailUrl: imageUrl,
+                      }
+                    : playlist,
+                ),
+              )
+            }
+          } catch (error) {
+            failedRequests += 1
+            lastError =
+              error instanceof Error ? error.message : '画像取得中に不明なエラーが発生しました'
+          }
+        }),
+      )
+      if (failedRequests > 0) {
+        showToast(
+          `Spotify画像を取得できないプレイリストがあります。既定の画像を表示しています。${lastError ? ` ${lastError}` : ''}`,
+        )
+      }
+    }
+
+    void loadMissingImages()
+  }, [playlists, showToast, spotifyStatus.connected])
 
   // プレイリスト変更時に localStorage へ自動保存
   useEffect(() => {
@@ -95,26 +439,81 @@ export function CrossPlayApp() {
     window.scrollTo({ top: 0 })
   }
 
-  const createPlaylist = (title: string, creator: string) => {
-    const playlist: Playlist = {
-      id: `p-${Date.now()}`,
-      title,
-      creator,
-      cover: COVER_PALETTE[playlists.length % COVER_PALETTE.length],
-      songs: [],
+  const createPlaylist = async (input: PlaylistCreateInput) => {
+    const response = await fetch('/api/spotify/create-playlist', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(input),
+    })
+    const payload: unknown = await response.json()
+    if (!response.ok) {
+      throw new Error(
+        getApiErrorMessage(payload, 'Spotifyプレイリストの作成に失敗しました'),
+      )
     }
-    setPlaylists((prev) => [playlist, ...prev])
+    if (!isRecord(payload) || !isPlaylist(payload.playlist)) {
+      throw new Error('作成済みプレイリストのレスポンス形式が正しくありません')
+    }
+
+    const playlist = payload.playlist
+    setPlaylists((current) => [
+      playlist,
+      ...current.filter((item) => item.id !== playlist.id),
+    ])
     setSync({
       id: Date.now(),
-      title: `「${title}」が できました`,
-      detail: '3つの こうかい プレイリストも じゅんび できました',
+      title: `「${playlist.title}」が できました`,
+      detail: playlist.isPublic
+        ? 'Spotifyに公開プレイリストとして保存しました'
+        : 'Spotifyに非公開プレイリストとして保存しました',
     })
     openPlaylist(playlist.id)
+    showToast('Spotifyプレイリストを作成して保存しました')
   }
 
-  const deletePlaylist = (playlistId: string, deleteExternalServices: boolean) => {
+  const preparePlaylistShare = async (playlist: Playlist) => {
+    const response = await fetch('/api/playlists/share', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ playlist }),
+    })
+    const payload: unknown = await response.json()
+    if (!response.ok) {
+      throw new Error(
+        getApiErrorMessage(payload, '共有リンクを作成できませんでした'),
+      )
+    }
+    if (!isRecord(payload) || typeof payload.shareUrl !== 'string') {
+      throw new Error('共有リンクのレスポンス形式が正しくありません')
+    }
+    return payload.shareUrl
+  }
+
+  const deletePlaylist = async (
+    playlistId: string,
+    deleteExternalServices: boolean,
+  ) => {
     const target = playlists.find((p) => p.id === playlistId)
     if (!target) return
+
+    try {
+      const response = await fetch('/api/playlists', {
+        method: 'DELETE',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id: playlistId }),
+      })
+      const payload: unknown = await response.json()
+      if (!response.ok) {
+        throw new Error(
+          getApiErrorMessage(payload, '保存済みプレイリストを削除できませんでした'),
+        )
+      }
+    } catch (error) {
+      const message =
+        error instanceof Error ? error.message : '保存済みプレイリストを削除できませんでした'
+      showToast(`削除できませんでした: ${message}`)
+      return
+    }
 
     setPlaylists((prev) => prev.filter((p) => p.id !== playlistId))
     if (selectedId === playlistId) {
@@ -124,50 +523,59 @@ export function CrossPlayApp() {
 
     showToast(
       deleteExternalServices
-        ? `「${target.title}」と 3つの アプリの プレイリストを けしました`
-        : `「${target.title}」を いちらんから けしました`,
+        ? `「${target.title}」を3つのサービスから削除しました`
+          : `「${target.title}」を一覧から削除しました`,
     )
   }
 
   const updateThumbnail = (playlistId: string, customThumbnail: string | undefined) => {
     setPlaylists((prev) => prev.map((p) => (p.id === playlistId ? { ...p, customThumbnail } : p)))
-    showToast(customThumbnail ? 'サムネイルの しゃしんを かえました' : '1きょくめの アートワークに もどしました')
+    showToast(customThumbnail ? 'サムネイルの写真を変更しました' : '1曲目のアートワークに戻しました')
   }
 
-  const addSong = (playlistId: string, song: Song) => {
-    const targetPlaylist = playlists.find((p) => p.id === playlistId)
-    if (!targetPlaylist) return
-
-    const newKey = normalizeSongKey(song)
-    const isDuplicate = targetPlaylist.songs.some((s) => normalizeSongKey(s) === newKey)
-    if (isDuplicate) {
-      showToast(`⚠️「${song.title}」は すでに はいっています`)
-      return
-    }
-
-    const normalizedSong: Song = {
-      ...song,
-      addedBy: song.addedBy.trim() || 'ななしさん',
-    }
+  const updateServiceUrls = (playlistId: string, serviceUrls: ServiceUrls | undefined) => {
     setPlaylists((prev) =>
-      prev.map((p) => (p.id === playlistId ? { ...p, songs: [normalizedSong, ...p.songs] } : p)),
+      prev.map((p) => {
+        if (p.id !== playlistId) return p
+        const sameSpotifyUrl =
+          (p.serviceUrls?.spotify ?? '') === (serviceUrls?.spotify ?? '')
+        return {
+          ...p,
+          serviceUrls,
+          spotifyPlaylistId: sameSpotifyUrl ? p.spotifyPlaylistId : undefined,
+        }
+      }),
     )
-    setSync({
-      id: Date.now(),
-      title: `「${normalizedSong.title}」を ついかしました`,
-      detail: 'Spotify・Apple Music・YouTube Music にも 反映されます',
-    })
   }
 
-  const removeSong = (
+  const removeSong = async (
     playlistId: string,
     songId: string,
     deleteExternalServices: boolean,
   ) => {
     const targetPlaylist = playlists.find((p) => p.id === playlistId)
     const targetSong = targetPlaylist?.songs.find((s) => s.id === songId)
+    if (!targetPlaylist || !targetSong) return
 
     updateDefaultSongDeleteExternal(deleteExternalServices)
+
+    if (deleteExternalServices && targetSong.spotifyTrackUri) {
+      if (!getSpotifyPlaylistId(targetPlaylist)) {
+        throw new Error('Spotifyプレイリストが登録されていないため、この曲を同期削除できません')
+      }
+      const songs = await requestPlaylistItemAction(targetPlaylist.id, {
+        action: 'remove',
+        songId,
+        syncSpotify: true,
+      })
+      setPlaylists((prev) =>
+        prev.map((playlist) =>
+          playlist.id === playlistId ? { ...playlist, songs } : playlist,
+        ),
+      )
+      showToast(`「${targetSong.title}」を Spotifyから けしました`)
+      return
+    }
 
     setPlaylists((prev) =>
       prev.map((p) =>
@@ -183,13 +591,39 @@ export function CrossPlayApp() {
     if (targetSong) {
       showToast(
         deleteExternalServices
-          ? `「${targetSong.title}」を プレイリストと 3つの アプリから けしました`
+          ? `「${targetSong.title}」を この プレイリストから けしました（Spotifyの曲情報がありません）`
           : `「${targetSong.title}」を この プレイリストから けしました`,
       )
     }
   }
 
-  const moveSong = (playlistId: string, index: number, direction: 'up' | 'down') => {
+  const moveSong = async (
+    playlistId: string,
+    index: number,
+    direction: 'up' | 'down',
+  ) => {
+    const targetPlaylist = playlists.find((playlist) => playlist.id === playlistId)
+    const targetSong = targetPlaylist?.songs[index]
+    if (!targetPlaylist || !targetSong) return
+
+    if (targetSong.spotifyTrackUri) {
+      if (!getSpotifyPlaylistId(targetPlaylist)) {
+        throw new Error('Spotifyプレイリストが登録されていないため、曲順を同期できません')
+      }
+      const songs = await requestPlaylistItemAction(targetPlaylist.id, {
+        action: 'move',
+        songId: targetSong.id,
+        direction,
+      })
+      setPlaylists((current) =>
+        current.map((playlist) =>
+          playlist.id === playlistId ? { ...playlist, songs } : playlist,
+        ),
+      )
+      showToast(`「${targetSong.title}」の順番を かえました`)
+      return
+    }
+
     setPlaylists((prev) =>
       prev.map((p) => {
         if (p.id !== playlistId) return p
@@ -204,43 +638,54 @@ export function CrossPlayApp() {
     )
   }
 
-  const importSongs = (playlistId: string, songs: Song[], sourceTitle: string) => {
-    const targetPlaylist = playlists.find((p) => p.id === playlistId)
-    if (!targetPlaylist) return
+  const addSpotifySongs = (playlistId: string, songs: Song[]) => {
+    const targetPlaylist = playlists.find((playlist) => playlist.id === playlistId)
+    if (!targetPlaylist || songs.length === 0) return
 
-    const existingKeys = new Set(targetPlaylist.songs.map((s) => normalizeSongKey(s)))
-    const uniqueNewSongs: Song[] = []
-    let skippedCount = 0
-
-    for (const s of songs) {
-      const key = normalizeSongKey(s)
-      if (existingKeys.has(key)) {
-        skippedCount += 1
-        continue
+    const existingUris = new Set(
+      targetPlaylist.songs.flatMap((song) =>
+        song.spotifyTrackUri ? [song.spotifyTrackUri] : [],
+      ),
+    )
+    const existingKeys = new Set(targetPlaylist.songs.map(normalizeSongKey))
+    const uniqueSongs = songs.filter((song) => {
+      const key = normalizeSongKey(song)
+      if (
+        (song.spotifyTrackUri && existingUris.has(song.spotifyTrackUri)) ||
+        existingKeys.has(key)
+      ) {
+        return false
       }
+      if (song.spotifyTrackUri) existingUris.add(song.spotifyTrackUri)
       existingKeys.add(key)
-      uniqueNewSongs.push({
-        ...s,
-        addedBy: s.addedBy.trim() || 'ななしさん',
-      })
-    }
+      return true
+    })
+    if (uniqueSongs.length === 0) return
 
-    if (uniqueNewSongs.length === 0) {
-      showToast('⚠️ すべての きょくが すでに はいっています')
-      return
-    }
-
-    setPlaylists((prev) =>
-      prev.map((p) => (p.id === playlistId ? { ...p, songs: [...uniqueNewSongs, ...p.songs] } : p)),
+    setPlaylists((current) =>
+      current.map((playlist) =>
+        playlist.id === playlistId
+          ? { ...playlist, songs: [...playlist.songs, ...uniqueSongs] }
+          : playlist,
+      ),
     )
     setSync({
       id: Date.now(),
-      title: `「${sourceTitle}」の ${uniqueNewSongs.length}きょくを ついかしました`,
-      detail:
-        skippedCount > 0
-          ? `すでにある ${skippedCount}きょくは スキップしました`
-          : '3つの アプリの プレイリストにも まとめて はいります',
+      title: `${uniqueSongs.length}曲をプレイリストに追加しました`,
+      detail: 'Spotifyへの追加と、追加者名の保存が完了しました',
     })
+  }
+
+  const refreshPlaylistSongs = async (playlist: Playlist) => {
+    const songs = await requestPlaylistItemAction(playlist.id, {
+      action: 'refresh',
+    })
+    setPlaylists((current) =>
+      current.map((item) =>
+        item.id === playlist.id ? { ...item, songs } : item,
+      ),
+    )
+    return songs
   }
 
   return (
@@ -248,17 +693,25 @@ export function CrossPlayApp() {
       {selected ? (
         <PlaylistView
           playlist={selected}
+          spotifyConfigured={spotifyStatus.configured}
+          spotifyConnected={spotifyStatus.connected}
+          spotifyLoading={spotifyStatus.loading}
+          spotifyStatusError={spotifyStatus.error}
+          spotifyMissingEnvironmentVariables={spotifyStatus.missingEnvironmentVariables}
+          onRetrySpotifyStatus={retrySpotifyStatus}
           skipSongDeleteConfirm={skipSongDeleteConfirm}
           defaultSongDeleteExternal={defaultSongDeleteExternal}
           onChangeSkipSongDeleteConfirm={updateSkipSongDeleteConfirm}
-          onAddSong={(song) => addSong(selected.id, song)}
           onRemoveSong={(songId, deleteExternal) =>
             removeSong(selected.id, songId, deleteExternal)
           }
           onMoveSong={(index, direction) => moveSong(selected.id, index, direction)}
-          onImportSongs={(songs, sourceTitle) => importSongs(selected.id, songs, sourceTitle)}
+          onRefreshSongs={() => refreshPlaylistSongs(selected)}
+          onAddSpotifySongs={(songs) => addSpotifySongs(selected.id, songs)}
           onDelete={(deleteExternal) => deletePlaylist(selected.id, deleteExternal)}
           onUpdateThumbnail={(thumbnailUrl) => updateThumbnail(selected.id, thumbnailUrl)}
+          onUpdateServiceUrls={(serviceUrls) => updateServiceUrls(selected.id, serviceUrls)}
+          onPrepareShare={() => preparePlaylistShare(selected)}
           onBack={() => {
             setSelectedId(null)
             window.scrollTo({ top: 0 })
@@ -266,7 +719,17 @@ export function CrossPlayApp() {
           showToast={showToast}
         />
       ) : (
-        <CreateView playlists={playlists} onCreate={createPlaylist} onOpen={openPlaylist} />
+        <CreateView
+          playlists={playlists}
+          spotifyConfigured={spotifyStatus.configured}
+          spotifyConnected={spotifyStatus.ownerConnected}
+          spotifyLoading={spotifyStatus.loading}
+          spotifyStatusError={spotifyStatus.error}
+          spotifyMissingEnvironmentVariables={spotifyStatus.missingEnvironmentVariables}
+          onRetrySpotifyStatus={retrySpotifyStatus}
+          onCreate={createPlaylist}
+          onOpen={openPlaylist}
+        />
       )}
 
       {sync && <SyncCelebration key={sync.id} message={sync} onClose={closeSync} />}

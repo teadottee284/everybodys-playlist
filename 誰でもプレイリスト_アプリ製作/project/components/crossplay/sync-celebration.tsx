@@ -52,7 +52,7 @@ export function SyncCelebration({ message, onClose }: { message: SyncMessage; on
                     done ? 'bg-turq text-ink' : 'bg-white text-ink/60',
                   )}
                 >
-                  {done ? '✔ OK！' : 'つないでるよ…'}
+                  {done ? '✔ 完了' : '接続中…'}
                 </span>
               </li>
             )
@@ -60,7 +60,7 @@ export function SyncCelebration({ message, onClose }: { message: SyncMessage; on
         </ul>
 
         <p className={cn('mt-3 text-center text-sm font-extrabold transition-opacity', allDone ? 'opacity-100' : 'opacity-0')}>
-          ぜんぶ できた！ みんな きけるよ 🎧
+          すべて完了！みんなで聴けます 🎧
         </p>
       </div>
     </div>

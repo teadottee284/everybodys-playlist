@@ -1,4 +1,14 @@
 export type ServiceId = 'spotify' | 'apple' | 'youtube'
+export type ServiceUrls = Partial<Record<ServiceId, string>>
+export type ServiceUrlInputs = Record<ServiceId, string>
+
+export function getServiceUrlInputs(serviceUrls?: ServiceUrls): ServiceUrlInputs {
+  return {
+    spotify: serviceUrls?.spotify ?? '',
+    apple: serviceUrls?.apple ?? '',
+    youtube: serviceUrls?.youtube ?? '',
+  }
+}
 
 export type Service = {
   id: ServiceId
@@ -24,6 +34,16 @@ export type Song = {
   artist: string
   addedBy: string
   art: Art
+  spotifyTrackId?: string
+  spotifyTrackUri?: string
+  spotifyAlbumImageUrl?: string
+}
+
+export type PlaylistCreateInput = {
+  title: string
+  description: string
+  isPublic: boolean
+  creator: string
 }
 
 export type Playlist = {
@@ -31,8 +51,63 @@ export type Playlist = {
   title: string
   creator: string
   cover: Art
+  description?: string
+  isPublic?: boolean
+  createdAt?: string
+  spotifyThumbnailUrl?: string
   customThumbnail?: string
+  serviceUrls?: ServiceUrls
+  spotifyPlaylistId?: string
+  guestShareToken?: string
   songs: Song[]
+}
+
+export function getSpotifyPlaylistId(playlist: Pick<Playlist, 'spotifyPlaylistId' | 'serviceUrls'>) {
+  if (playlist.spotifyPlaylistId && /^[A-Za-z0-9]+$/.test(playlist.spotifyPlaylistId)) {
+    return playlist.spotifyPlaylistId
+  }
+
+  const serviceUrl = playlist.serviceUrls?.spotify
+  if (!serviceUrl) return undefined
+
+  try {
+    const url = new URL(serviceUrl)
+    if (!['open.spotify.com', 'www.open.spotify.com'].includes(url.hostname)) {
+      return undefined
+    }
+    const segments = url.pathname.split('/').filter(Boolean)
+    const playlistIndex = segments.indexOf('playlist')
+    const playlistId = playlistIndex >= 0 ? segments[playlistIndex + 1] : undefined
+    return playlistId && /^[A-Za-z0-9]+$/.test(playlistId) ? playlistId : undefined
+  } catch {
+    return undefined
+  }
+}
+
+export function normalizeServiceUrls(
+  values: ServiceUrlInputs,
+): ServiceUrls | null | undefined {
+  const serviceUrls: ServiceUrls = {}
+
+  for (const service of SERVICES) {
+    const value = values[service.id].trim()
+    if (!value) continue
+
+    if (!/^https?:\/\//i.test(value)) return null
+
+    try {
+      const url = new URL(value)
+      if (!url.hostname || (url.protocol !== 'http:' && url.protocol !== 'https:')) {
+        return null
+      }
+    } catch {
+      return null
+    }
+
+    serviceUrls[service.id] = value
+  }
+
+  return Object.keys(serviceUrls).length > 0 ? serviceUrls : undefined
 }
 
 export const PRESET_THUMBNAILS: { id: string; label: string; url: string }[] = [
@@ -110,13 +185,6 @@ export const COVER_PALETTE: Art[] = [
   { from: '#3B82F6', to: '#2563EB', emoji: '🎤' },
   { from: '#1E293B', to: '#06B6D4', emoji: '🎹' },
   { from: '#BAE6FD', to: '#06B6D4', emoji: '🥁' },
-]
-
-export const SAMPLE_SONGS: Omit<Song, 'id' | 'addedBy'>[] = [
-  { title: 'ドラえもんのうた', artist: '大杉久美子', art: { from: '#3FA9F5', to: '#B8E3FF', emoji: '🔔' } },
-  { title: 'にじ', artist: '新沢としひこ', art: { from: '#2563EB', to: '#BAE6FD', emoji: '🌈' } },
-  { title: '勇気100%', artist: '光GENJI', art: { from: '#1E40AF', to: '#06B6D4', emoji: '💪' } },
-  { title: 'ハッピーバースデー', artist: 'みんなのうた', art: { from: '#BAE6FD', to: '#2563EB', emoji: '🎂' } },
 ]
 
 export const SAMPLE_URLS = [

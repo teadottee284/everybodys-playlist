@@ -1,0 +1,7 @@
+.env.local
+.spotify-token.json
+.spotify-token.json.tmp
+.playlist-store.json
+.playlist-store.json.tmp
+.playlist-requests.json
+.playlist-requests.json.tmp

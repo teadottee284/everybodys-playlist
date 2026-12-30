@@ -13,7 +13,7 @@ const rounded = M_PLUS_Rounded_1c({
 export const metadata: Metadata = {
   title: "誰でもプレイリスト｜everybody's playlist",
   description:
-    'ログイン なしで、Spotify・Apple Music・YouTube Music に みんなの こうかい プレイリストを つくれる、こどもにも やさしい おんがく アプリ。',
+    'Spotifyに接続して、みんなでプレイリストを作成・共有できる音楽アプリ。',
   generator: 'v0.app',
   icons: {
     icon: [

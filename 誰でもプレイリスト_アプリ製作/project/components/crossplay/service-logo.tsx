@@ -32,7 +32,7 @@ export function ServiceLogo({ id, inverted = false, className }: { id: ServiceId
 
 export function SyncBadges({ className }: { className?: string }) {
   return (
-    <ul className={cn('flex flex-wrap gap-1.5', className)} aria-label="こうかい プレイリスト じゅんび OK">
+    <ul className={cn('flex flex-wrap gap-1.5', className)} aria-label="公開プレイリストの準備完了">
       {SERVICES.map((s) => (
         <li
           key={s.id}
